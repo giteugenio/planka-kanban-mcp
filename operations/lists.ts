@@ -19,6 +19,10 @@ import { PlankaListSchema } from "../common/types.js";
 export const CreateListSchema = z.object({
     boardId: z.string().describe("Board ID"),
     name: z.string().describe("List name"),
+    // Planka v2.1.1 requires a list `type` (active|closed). Default to "active".
+    type: z.enum(["active", "closed"]).optional().describe(
+        "List type (active|closed, default: active)",
+    ),
     position: z.number().optional().describe("List position (default: 65535)"),
 });
 
@@ -91,6 +95,8 @@ export async function createList(options: CreateListOptions) {
                 method: "POST",
                 body: {
                     name: options.name,
+                    // v2.1.1 requires `type`; default to "active" when unset.
+                    type: options.type ?? "active",
                     position: options.position,
                 },
             },

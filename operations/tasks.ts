@@ -120,8 +120,13 @@ export async function createTask(params: {
     try {
         const { cardId, name, position = 65535 } = params;
 
+        // Planka v2.1.1: tasks live under a task-list, not directly on a card.
+        // Resolve (or lazily create) a task-list on the card, then POST the task
+        // to /api/task-lists/:taskListId/tasks.
+        const taskListId = await ensureTaskListId(cardId);
+
         const response: any = await plankaRequest(
-            `/api/cards/${cardId}/tasks`,
+            `/api/task-lists/${taskListId}/tasks`,
             {
                 method: "POST",
                 body: { name, position },
@@ -142,6 +147,36 @@ export async function createTask(params: {
             }`,
         );
     }
+}
+
+/**
+ * Resolves the task-list a task should be created under for a given card.
+ * Planka v2.1.1 nests tasks inside task-lists; if the card has no task-list yet
+ * one is created ("General"). Returns the task-list ID.
+ *
+ * @param {string} cardId - The ID of the card
+ * @returns {Promise<string>} The ID of an existing or newly-created task-list
+ */
+async function ensureTaskListId(cardId: string): Promise<string> {
+    // Look for an existing task-list on the card.
+    const cardResponse = await plankaRequest(`/api/cards/${cardId}`) as {
+        included?: { taskLists?: Array<{ id: string }> };
+    };
+    const existing = cardResponse?.included?.taskLists;
+    if (Array.isArray(existing) && existing.length > 0 && existing[0]?.id) {
+        return existing[0].id;
+    }
+
+    // None yet -> create one. Endpoint: POST /api/cards/:cardId/task-lists
+    const created = await plankaRequest(`/api/cards/${cardId}/task-lists`, {
+        method: "POST",
+        body: { name: "General", position: 65535 },
+    }) as { item?: { id?: string } };
+
+    if (!created?.item?.id) {
+        throw new Error(`Failed to create a task-list for card ${cardId}`);
+    }
+    return created.item.id;
 }
 
 /**

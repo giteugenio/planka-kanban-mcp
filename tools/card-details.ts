@@ -105,12 +105,15 @@ export async function getCardDetails(params: GetCardDetailsParams) {
             new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
 
-        // Check if the most recent comment is likely from a human (not the LLM)
-        // This is a heuristic and might need adjustment
-        const hasRecentHumanFeedback = sortedComments.length > 0 &&
-            sortedComments[0].data &&
-            !sortedComments[0].data.text.includes("Implemented feature") &&
-            !sortedComments[0].data.text.includes("Awaiting human review");
+        // Check if the most recent comment is likely from a human (not the LLM).
+        // Planka v2 comments carry `text` directly on the item (pre-v2 nested it
+        // under `data.text`). This is a heuristic and might need adjustment.
+        const latestCommentText = sortedComments.length > 0
+            ? String(sortedComments[0].text ?? "")
+            : "";
+        const hasRecentHumanFeedback = latestCommentText.length > 0 &&
+            !latestCommentText.includes("Implemented feature") &&
+            !latestCommentText.includes("Awaiting human review");
 
         return {
             card,

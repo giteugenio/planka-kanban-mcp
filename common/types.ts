@@ -14,10 +14,13 @@ export const PlankaUserSchema = z.object({
 export const PlankaProjectSchema = z.object({
   id: z.string(),
   name: z.string(),
-  background: z.string().nullable(),
+  // Planka v2.1.1 dropped the flat `background` string field (projects now use
+  // backgroundType/backgroundGradient/backgroundImageId, and `background` is
+  // simply absent). Accept any shape / absence so get_projects decodes on v2.
+  background: z.any().nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string().nullable(),
-});
+}).passthrough();
 
 export const PlankaBoardSchema = z.object({
   id: z.string(),
@@ -67,13 +70,19 @@ export const PlankaCardSchema = z.object({
 
 export const PlankaTaskSchema = z.object({
   id: z.string(),
-  cardId: z.string(),
+  // Planka v2.1.1: tasks belong to a task-list (taskListId), not directly to a
+  // card. `cardId` is no longer present on the task item, so it is optional and
+  // `taskListId` is the real parent reference.
+  cardId: z.string().optional(),
+  taskListId: z.string().optional(),
   name: z.string(),
   isCompleted: z.boolean(),
   position: z.number(),
+  assigneeUserId: z.string().nullable().optional(),
+  linkedCardId: z.string().nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string().nullable(),
-});
+}).passthrough();
 
 export const PlankaCommentSchema = z.object({
   id: z.string(),

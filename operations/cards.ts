@@ -21,6 +21,10 @@ import { PlankaCardSchema, PlankaStopwatchSchema } from "../common/types.js";
 export const CreateCardSchema = z.object({
     listId: z.string().describe("List ID"),
     name: z.string().describe("Card name"),
+    // Planka v2.1.1 requires a card `type` (project|story). Default to "project".
+    type: z.enum(["project", "story"]).optional().describe(
+        "Card type (project|story, default: project)",
+    ),
     description: z.string().optional().describe("Card description"),
     position: z.number().optional().describe("Card position (default: 65535)"),
 });
@@ -136,15 +140,25 @@ const CardResponseSchema = z.object({
  */
 export async function createCard(options: CreateCardOptions) {
     try {
+        // v2.1.1 rejects an empty-string `description` ("Value ('') was an empty
+        // string"), so only include it when it is a non-empty string.
+        const body: Record<string, unknown> = {
+            name: options.name,
+            // v2.1.1 requires `type`; default to "project" when unset.
+            type: options.type ?? "project",
+            position: options.position,
+        };
+        if (
+            typeof options.description === "string" &&
+            options.description.length > 0
+        ) {
+            body.description = options.description;
+        }
         const response = await plankaRequest(
             `/api/lists/${options.listId}/cards`,
             {
                 method: "POST",
-                body: {
-                    name: options.name,
-                    description: options.description,
-                    position: options.position,
-                },
+                body,
             },
         );
         const parsedResponse = CardResponseSchema.parse(response);

@@ -5,6 +5,7 @@ import { z } from "zod";
 
 // Import Planka operations
 import * as boardMemberships from "./operations/boardMemberships.js";
+import * as cardMemberships from "./operations/cardMemberships.js";
 import * as boards from "./operations/boards.js";
 import * as cards from "./operations/cards.js";
 import * as comments from "./operations/comments.js";
@@ -171,6 +172,10 @@ server.tool(
     id: z.string().optional().describe("The ID of the list"),
     boardId: z.string().optional().describe("The ID of the board"),
     name: z.string().optional().describe("The name of the list"),
+    type: z
+      .enum(["active", "closed"])
+      .optional()
+      .describe("The type of the list (active|closed, default: active)"),
     position: z.number().optional().describe("The position of the list"),
   },
   async (args) => {
@@ -191,6 +196,7 @@ server.tool(
         result = await lists.createList({
           boardId: args.boardId,
           name: args.name,
+          type: args.type,
           position: args.position,
         });
         break;
@@ -256,6 +262,10 @@ server.tool(
       .optional()
       .describe("The ID of the project (if moving between projects)"),
     name: z.string().optional().describe("The name of the card"),
+    type: z
+      .enum(["project", "story"])
+      .optional()
+      .describe("The type of the card (project|story, default: project)"),
     description: z.string().optional().describe("The description of the card"),
     position: z.number().optional().describe("The position of the card"),
     dueDate: z
@@ -297,6 +307,7 @@ server.tool(
         result = await cards.createCard({
           listId: args.listId,
           name: args.name,
+          type: args.type,
           description: args.description || "",
           position: args.position || 0,
         });
@@ -776,6 +787,58 @@ server.tool(
       case "delete":
         if (!args.id) throw new Error("id is required for delete action");
         result = await boardMemberships.deleteBoardMembership(args.id);
+        break;
+
+      default:
+        throw new Error(`Unknown action: ${args.action}`);
+    }
+
+    return {
+      content: [{ type: "text", text: JSON.stringify(result) }],
+    };
+  }
+);
+
+// 9. Card Membership Manager (per-card user assignment, Planka v2.1.1)
+server.tool(
+  "mcp_kanban_card_membership_manager",
+  "Assign or unassign users to/from individual cards (card memberships)",
+  {
+    action: z
+      .enum(["get_all", "create", "delete"])
+      .describe(
+        "The action to perform: create=assign user, delete=unassign user, get_all=list assignees"
+      ),
+    cardId: z.string().describe("The ID of the card"),
+    userId: z
+      .string()
+      .optional()
+      .describe("The ID of the user to assign/unassign (required for create/delete)"),
+  },
+  async (args) => {
+    let result;
+
+    switch (args.action) {
+      case "get_all":
+        result = await cardMemberships.getCardMemberships(args.cardId);
+        break;
+
+      case "create":
+        if (!args.userId)
+          throw new Error("userId is required for create action");
+        result = await cardMemberships.addCardMembership(
+          args.cardId,
+          args.userId
+        );
+        break;
+
+      case "delete":
+        if (!args.userId)
+          throw new Error("userId is required for delete action");
+        result = await cardMemberships.removeCardMembership(
+          args.cardId,
+          args.userId
+        );
         break;
 
       default:
