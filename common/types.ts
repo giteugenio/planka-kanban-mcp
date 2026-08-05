@@ -62,7 +62,8 @@ export const PlankaCardSchema = z.object({
   description: z.string().nullable(),
   position: z.number(),
   dueDate: z.string().nullable(),
-  isCompleted: z.boolean().optional(),
+  // Planka v2.1.1 field name; a plain `isCompleted` does not exist on cards.
+  isDueCompleted: z.boolean().nullable().optional(),
   stopwatch: PlankaStopwatchSchema.nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string().nullable(),

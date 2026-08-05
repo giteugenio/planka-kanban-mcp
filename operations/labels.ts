@@ -227,6 +227,56 @@ export async function getLabels(boardId: string) {
 }
 
 /**
+ * Retrieves labels assigned specifically to a card
+ *
+ * @param {string} cardId - The ID of the card
+ * @param {string} boardId - The ID of the board
+ * @returns {Promise<Array<object>>} Array of labels assigned to the card
+ */
+export async function getCardLabels(cardId: string, boardId: string) {
+    try {
+        const response = await plankaRequest(`/api/boards/${boardId}`);
+
+        if (
+            response &&
+            typeof response === "object" &&
+            "included" in response &&
+            response.included &&
+            typeof response.included === "object"
+        ) {
+            const included = response.included as Record<string, unknown>;
+            const labels = Array.isArray(included.labels) ? included.labels : [];
+            const cardLabels = Array.isArray(included.cardLabels)
+                ? included.cardLabels
+                : [];
+
+            // Get label IDs assigned to this specific card
+            const assignedLabelIds = new Set(
+                cardLabels
+                    .filter((cl: any) =>
+                        typeof cl === "object" &&
+                        cl !== null &&
+                        cl.cardId === cardId
+                    )
+                    .map((cl: any) => cl.labelId)
+            );
+
+            // Filter labels to only those assigned to the card
+            return labels.filter((label: any) =>
+                typeof label === "object" &&
+                label !== null &&
+                assignedLabelIds.has(label.id)
+            );
+        }
+
+        return [];
+    } catch (error) {
+        return [];
+    }
+}
+
+
+/**
  * Updates a label's properties
  *
  * @param {string} id - The ID of the label to update

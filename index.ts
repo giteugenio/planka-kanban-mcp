@@ -253,6 +253,7 @@ server.tool(
       .describe("The action to perform"),
     id: z.string().optional().describe("The ID of the card"),
     listId: z.string().optional().describe("The ID of the list"),
+    labelId: z.string().optional().describe("The ID of the label to filter cards by"),
     boardId: z
       .string()
       .optional()
@@ -272,10 +273,10 @@ server.tool(
       .string()
       .optional()
       .describe("The due date for the card (ISO format)"),
-    isCompleted: z
+    isDueCompleted: z
       .boolean()
       .optional()
-      .describe("Whether the card is completed"),
+      .describe("Whether the card's due date is marked completed"),
     tasks: z
       .array(z.string())
       .optional()
@@ -296,9 +297,9 @@ server.tool(
 
     switch (args.action) {
       case "get_all":
-        if (!args.listId)
-          throw new Error("listId is required for get_all action");
-        result = await cards.getCards(args.listId);
+        if (!args.listId && !args.labelId)
+          throw new Error("listId or labelId is required for get_all action");
+        result = await cards.getCards(args.listId, args.labelId);
         break;
 
       case "create":
@@ -329,8 +330,8 @@ server.tool(
           cardUpdateOptions.position = args.position;
         if (args.dueDate !== undefined)
           cardUpdateOptions.dueDate = args.dueDate;
-        if (args.isCompleted !== undefined)
-          cardUpdateOptions.isCompleted = args.isCompleted;
+        if (args.isDueCompleted !== undefined)
+          cardUpdateOptions.isDueCompleted = args.isDueCompleted;
 
         result = await cards.updateCard(args.id, cardUpdateOptions);
         break;
@@ -446,6 +447,7 @@ server.tool(
         "delete",
         "add_to_card",
         "remove_from_card",
+        "get_cards",
       ])
       .describe("The action to perform"),
     id: z.string().optional().describe("The ID of the label"),
@@ -554,6 +556,15 @@ server.tool(
         result = await labels.removeLabelFromCard(args.cardId, args.labelId);
         break;
 
+      case "get_cards":
+        const targetLabelId = args.labelId || args.id;
+        if (!targetLabelId)
+          throw new Error(
+            "labelId or id is required for get_cards action"
+          );
+        result = await cards.getCards(undefined, targetLabelId);
+        break;
+
       default:
         throw new Error(`Unknown action: ${args.action}`);
     }
@@ -627,7 +638,7 @@ server.tool(
 
       case "get_one":
         if (!args.id) throw new Error("id is required for get_one action");
-        result = await tasks.getTask(args.id);
+        result = await tasks.getTask(args.id, args.cardId);
         break;
 
       case "update":
