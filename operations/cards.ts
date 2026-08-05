@@ -34,7 +34,8 @@ export const CreateCardSchema = z.object({
  * @property {string} listId - The ID of the list to get cards from
  */
 export const GetCardsSchema = z.object({
-    listId: z.string().describe("List ID"),
+    listId: z.string().optional().describe("List ID"),
+    labelId: z.string().optional().describe("Label ID to filter cards by"),
 });
 
 /**
@@ -52,7 +53,7 @@ export const GetCardSchema = z.object({
  * @property {string} [description] - The new description for the card
  * @property {number} [position] - The new position for the card
  * @property {string} [dueDate] - The due date for the card (ISO format)
- * @property {boolean} [isCompleted] - Whether the card is completed
+ * @property {boolean} [isDueCompleted] - Whether the card's due date is marked completed
  */
 export const UpdateCardSchema = z.object({
     id: z.string().describe("Card ID"),
@@ -60,8 +61,10 @@ export const UpdateCardSchema = z.object({
     description: z.string().optional().describe("Card description"),
     position: z.number().optional().describe("Card position"),
     dueDate: z.string().optional().describe("Card due date (ISO format)"),
-    isCompleted: z.boolean().optional().describe(
-        "Whether the card is completed",
+    // Planka v2.1.1 field is `isDueCompleted` (a plain `isCompleted` is
+    // silently ignored by the API since cards have no such field).
+    isDueCompleted: z.boolean().optional().describe(
+        "Whether the card's due date is marked completed",
     ),
 });
 
@@ -173,12 +176,13 @@ export async function createCard(options: CreateCardOptions) {
 }
 
 /**
- * Retrieves all cards for a specific list
+ * Retrieves cards for a specific list, or filtered by labelId, or both
  *
- * @param {string} listId - The ID of the list to get cards from
- * @returns {Promise<Array<object>>} Array of cards in the list
+ * @param {string} [listId] - The ID of the list to get cards from
+ * @param {string} [labelId] - The ID of the label to filter cards by
+ * @returns {Promise<Array<object>>} Array of cards matching the criteria
  */
-export async function getCards(listId: string) {
+export async function getCards(listId?: string, labelId?: string) {
     try {
         // Get all projects which includes boards
         const projectsResponse = await plankaRequest(`/api/projects`);
@@ -201,8 +205,9 @@ export async function getCards(listId: string) {
         }
 
         const boards = included.boards;
+        const matchingCards: any[] = [];
 
-        // Check each board for cards with the matching list ID
+        // Check each board for cards matching list ID and/or label ID
         for (const board of boards) {
             if (
                 typeof board !== "object" || board === null || !("id" in board)
@@ -212,7 +217,7 @@ export async function getCards(listId: string) {
 
             const boardId = board.id as string;
 
-            // Get the board details which includes cards
+            // Get the board details which includes cards and cardLabels
             const boardResponse = await plankaRequest(`/api/boards/${boardId}`);
 
             if (
@@ -238,22 +243,35 @@ export async function getCards(listId: string) {
             }
 
             const cards = boardIncluded.cards;
+            const cardLabels = Array.isArray(boardIncluded.cardLabels)
+                ? boardIncluded.cardLabels
+                : [];
 
-            // Filter cards by list ID
-            const matchingCards = cards.filter((card) =>
-                typeof card === "object" &&
-                card !== null &&
-                "listId" in card &&
-                card.listId === listId
-            );
-
-            if (matchingCards.length > 0) {
-                return matchingCards;
+            let labelCardIds: Set<string> | null = null;
+            if (labelId) {
+                labelCardIds = new Set(
+                    cardLabels
+                        .filter((cl: any) =>
+                            typeof cl === "object" &&
+                            cl !== null &&
+                            cl.labelId === labelId
+                        )
+                        .map((cl: any) => cl.cardId as string)
+                );
             }
+
+            // Filter cards by list ID and/or label ID
+            const boardMatchingCards = cards.filter((card) => {
+                if (typeof card !== "object" || card === null) return false;
+                if (listId && ("listId" in card) && card.listId !== listId) return false;
+                if (labelCardIds && ("id" in card) && !labelCardIds.has(card.id as string)) return false;
+                return true;
+            });
+
+            matchingCards.push(...boardMatchingCards);
         }
 
-        // If we couldn't find any cards for this list ID
-        return [];
+        return matchingCards;
     } catch (error) {
         // If all else fails, return an empty array
         return [];
@@ -276,12 +294,12 @@ export async function getCard(id: string) {
  * Updates a card's properties
  *
  * @param {string} id - The ID of the card to update
- * @param {Partial<Omit<CreateCardOptions, "listId">>} options - The properties to update
+ * @param {Partial<Omit<UpdateCardOptions, "id">>} options - The properties to update
  * @returns {Promise<object>} The updated card
  */
 export async function updateCard(
     id: string,
-    options: Partial<Omit<CreateCardOptions, "listId">>,
+    options: Partial<Omit<UpdateCardOptions, "id">>,
 ) {
     const response = await plankaRequest(`/api/cards/${id}`, {
         method: "PATCH",

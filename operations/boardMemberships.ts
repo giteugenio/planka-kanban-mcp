@@ -146,32 +146,27 @@ export async function createBoardMembership(
  */
 export async function getBoardMemberships(boardId: string) {
     try {
-        const response = await plankaRequest(
-            `/api/boards/${boardId}/memberships`,
-        );
-
-        try {
-            // Try to parse as a BoardMembershipsResponseSchema first
-            const parsedResponse = BoardMembershipsResponseSchema.parse(
-                response,
-            );
-            return parsedResponse.items;
-        } catch (parseError) {
-            // If that fails, try to parse as an array directly
-            if (Array.isArray(response)) {
-                return z.array(BoardMembershipSchema).parse(response);
-            }
-
-            // If we get here, we couldn't parse the response in any expected format
-            throw new Error(
-                `Could not parse board memberships response: ${
-                    JSON.stringify(response)
-                }`,
-            );
+        // Planka v2 has no standalone /api/boards/:boardId/memberships endpoint;
+        // board memberships are included on the board itself.
+        const response = await plankaRequest(`/api/boards/${boardId}`) as {
+            included?: { boardMemberships?: unknown[] };
+        };
+        const memberships = response?.included?.boardMemberships;
+        if (!Array.isArray(memberships)) {
+            return [];
         }
+        return z.array(BoardMembershipSchema).parse(
+            memberships.filter((m) =>
+                typeof m === "object" && m !== null && "boardId" in m &&
+                (m as { boardId: unknown }).boardId === boardId
+            ),
+        );
     } catch (error) {
-        // If all else fails, return an empty array
-        return [];
+        throw new Error(
+            `Failed to get board memberships: ${
+                error instanceof Error ? error.message : String(error)
+            }`,
+        );
     }
 }
 
@@ -184,9 +179,46 @@ export async function getBoardMemberships(boardId: string) {
  */
 export async function getBoardMembership(id: string) {
     try {
-        const response = await plankaRequest(`/api/board-memberships/${id}`);
-        const parsedResponse = BoardMembershipResponseSchema.parse(response);
-        return parsedResponse.item;
+        // Planka v2 has no standalone GET /api/board-memberships/:id endpoint,
+        // and /api/projects only includes the current user's own membership
+        // (not every member's). Scan each board's own membership list instead.
+        const projectsResponse = await plankaRequest(
+            `/api/projects?page=1&per_page=100`,
+        ) as {
+            included?: { boards?: Array<{ id?: unknown }> };
+        };
+        const boards = projectsResponse?.included?.boards;
+        if (!Array.isArray(boards)) {
+            throw new Error("No boards found");
+        }
+
+        for (const board of boards) {
+            if (
+                typeof board !== "object" || board === null || !("id" in board)
+            ) {
+                continue;
+            }
+
+            const boardResponse = await plankaRequest(
+                `/api/boards/${board.id}`,
+            ) as {
+                included?: { boardMemberships?: unknown[] };
+            };
+            const memberships = boardResponse?.included?.boardMemberships;
+            if (!Array.isArray(memberships)) {
+                continue;
+            }
+
+            const found = memberships.find((m) =>
+                typeof m === "object" && m !== null && "id" in m &&
+                (m as { id: unknown }).id === id
+            );
+            if (found) {
+                return BoardMembershipSchema.parse(found);
+            }
+        }
+
+        throw new Error(`Board membership not found: ${id}`);
     } catch (error) {
         throw new Error(
             `Failed to get board membership: ${
