@@ -123,16 +123,26 @@ export async function plankaRequest(
     delete headers["Content-Type"];
   }
 
-  // Add authentication token if not skipped
+  // Add authentication if not skipped. A static per-user API key
+  // (PLANKA_AGENT_API_KEY) takes precedence over email/password login,
+  // since it needs no login round-trip and doesn't require storing the
+  // account password.
   if (!options.skipAuth) {
-    try {
-      const token = await getAuthToken();
-      headers["Authorization"] = `Bearer ${token}`;
-    } catch (error: unknown) {
-      const errorMessage = error instanceof Error
-        ? error.message
-        : String(error);
-      throw new Error(`Failed to get authentication token: ${errorMessage}`);
+    const apiKey = process.env.PLANKA_AGENT_API_KEY;
+    if (apiKey) {
+      headers["X-Api-Key"] = apiKey;
+    } else {
+      try {
+        const token = await getAuthToken();
+        headers["Authorization"] = `Bearer ${token}`;
+      } catch (error: unknown) {
+        const errorMessage = error instanceof Error
+          ? error.message
+          : String(error);
+        throw new Error(
+          `Failed to get authentication token: ${errorMessage}`,
+        );
+      }
     }
   }
 
