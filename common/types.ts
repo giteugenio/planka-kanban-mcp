@@ -61,6 +61,7 @@ export const PlankaCardSchema = z.object({
   name: z.string(),
   description: z.string().nullable(),
   position: z.number(),
+  startDate: z.string().nullable().optional(),
   dueDate: z.string().nullable(),
   // Planka v2.1.1 field name; a plain `isCompleted` does not exist on cards.
   isDueCompleted: z.boolean().nullable().optional(),
@@ -68,6 +69,17 @@ export const PlankaCardSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string().nullable(),
 });
+
+export const PlankaCardDependencySchema = z.object({
+  id: z.string(),
+  cardId: z.string(),
+  dependencyCardId: z.string().optional(),
+  predecessorCardId: z.string().optional(),
+  createdAt: z.string(),
+  updatedAt: z.string().nullable().optional(),
+}).passthrough();
+
+export const PlankaCardTaskDependencySchema = PlankaCardDependencySchema;
 
 export const PlankaTaskSchema = z.object({
   id: z.string(),
@@ -145,6 +157,9 @@ export type PlankaBoard = z.infer<typeof PlankaBoardSchema>;
 export type PlankaList = z.infer<typeof PlankaListSchema>;
 export type PlankaLabel = z.infer<typeof PlankaLabelSchema>;
 export type PlankaCard = z.infer<typeof PlankaCardSchema>;
+export type PlankaCardTaskDependency = z.infer<
+  typeof PlankaCardTaskDependencySchema
+>;
 export type PlankaTask = z.infer<typeof PlankaTaskSchema>;
 export type PlankaComment = z.infer<typeof PlankaCommentSchema>;
 export type PlankaAttachment = z.infer<typeof PlankaAttachmentSchema>;

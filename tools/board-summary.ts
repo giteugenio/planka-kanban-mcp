@@ -120,16 +120,16 @@ export async function getBoardSummary(params: GetBoardSummaryParams) {
 
         // Find specific lists by name
         const backlogList = listsWithCards.find((list: any) =>
-            list.name.toLowerCase() === "backlog"
+            typeof list.name === "string" && list.name.toLowerCase() === "backlog"
         );
         const inProgressList = listsWithCards.find((list: any) =>
-            list.name.toLowerCase() === "in progress"
+            typeof list.name === "string" && list.name.toLowerCase() === "in progress"
         );
         const testingList = listsWithCards.find((list: any) =>
-            list.name.toLowerCase() === "testing"
+            typeof list.name === "string" && list.name.toLowerCase() === "testing"
         );
         const doneList = listsWithCards.find((list: any) =>
-            list.name.toLowerCase() === "done"
+            typeof list.name === "string" && list.name.toLowerCase() === "done"
         );
 
         // Count cards with specific labels
@@ -138,6 +138,7 @@ export async function getBoardSummary(params: GetBoardSummaryParams) {
                 card.labelIds?.some((labelId: string) =>
                     boardLabels.find((label: any) =>
                         label.id === labelId &&
+                        typeof label.name === "string" &&
                         label.name.toLowerCase() === "urgent"
                     )
                 )
@@ -148,6 +149,7 @@ export async function getBoardSummary(params: GetBoardSummaryParams) {
                 card.labelIds?.some((labelId: string) =>
                     boardLabels.find((label: any) =>
                         label.id === labelId &&
+                        typeof label.name === "string" &&
                         label.name.toLowerCase() === "bug"
                     )
                 )

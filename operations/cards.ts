@@ -27,6 +27,12 @@ export const CreateCardSchema = z.object({
     ),
     description: z.string().optional().describe("Card description"),
     position: z.number().optional().describe("Card position (default: 65535)"),
+    startDate: z.string().nullable().optional().describe(
+        "Card start date (ISO format)",
+    ),
+    dueDate: z.string().nullable().optional().describe(
+        "Card due date (ISO format)",
+    ),
 });
 
 /**
@@ -52,6 +58,7 @@ export const GetCardSchema = z.object({
  * @property {string} [name] - The new name for the card
  * @property {string} [description] - The new description for the card
  * @property {number} [position] - The new position for the card
+ * @property {string} [startDate] - The start date for the card (ISO format)
  * @property {string} [dueDate] - The due date for the card (ISO format)
  * @property {boolean} [isDueCompleted] - Whether the card's due date is marked completed
  */
@@ -60,7 +67,12 @@ export const UpdateCardSchema = z.object({
     name: z.string().optional().describe("Card name"),
     description: z.string().optional().describe("Card description"),
     position: z.number().optional().describe("Card position"),
-    dueDate: z.string().optional().describe("Card due date (ISO format)"),
+    startDate: z.string().nullable().optional().describe(
+        "Card start date (ISO format)",
+    ),
+    dueDate: z.string().nullable().optional().describe(
+        "Card due date (ISO format)",
+    ),
     // Planka v2.1.1 field is `isDueCompleted` (a plain `isCompleted` is
     // silently ignored by the API since cards have no such field).
     isDueCompleted: z.boolean().optional().describe(
@@ -156,6 +168,12 @@ export async function createCard(options: CreateCardOptions) {
             options.description.length > 0
         ) {
             body.description = options.description;
+        }
+        if (options.startDate !== undefined) {
+            body.startDate = options.startDate;
+        }
+        if (options.dueDate !== undefined) {
+            body.dueDate = options.dueDate;
         }
         const response = await plankaRequest(
             `/api/lists/${options.listId}/cards`,

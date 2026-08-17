@@ -6,6 +6,7 @@ import { z } from "zod";
 // Import Planka operations
 import * as boardMemberships from "./operations/boardMemberships.js";
 import * as cardMemberships from "./operations/cardMemberships.js";
+import * as cardDependencies from "./operations/cardDependencies.js";
 import * as boards from "./operations/boards.js";
 import * as cards from "./operations/cards.js";
 import * as comments from "./operations/comments.js";
@@ -236,7 +237,7 @@ server.tool(
 // 3. Card Manager
 server.tool(
   "mcp_kanban_card_manager",
-  "Manage kanban cards with various operations",
+  "Manage kanban cards with various operations (including dates and dependencies)",
   {
     action: z
       .enum([
@@ -249,6 +250,9 @@ server.tool(
         "delete",
         "create_with_tasks",
         "get_details",
+        "add_dependency",
+        "remove_dependency",
+        "get_dependencies",
       ])
       .describe("The action to perform"),
     id: z.string().optional().describe("The ID of the card"),
@@ -269,14 +273,26 @@ server.tool(
       .describe("The type of the card (project|story, default: project)"),
     description: z.string().optional().describe("The description of the card"),
     position: z.number().optional().describe("The position of the card"),
+    startDate: z
+      .string()
+      .nullable()
+      .optional()
+      .describe("The start date for the card (ISO format, or null to clear)"),
     dueDate: z
       .string()
+      .nullable()
       .optional()
-      .describe("The due date for the card (ISO format)"),
+      .describe("The due date for the card (ISO format, or null to clear)"),
     isDueCompleted: z
       .boolean()
       .optional()
       .describe("Whether the card's due date is marked completed"),
+    predecessorCardId: z
+      .string()
+      .optional()
+      .describe(
+        "The ID of the predecessor card (for add_dependency / remove_dependency)"
+      ),
     tasks: z
       .array(z.string())
       .optional()
@@ -290,7 +306,7 @@ server.tool(
     cardId: z
       .string()
       .optional()
-      .describe("The ID of the card to get details for"),
+      .describe("The ID of the card to get details or dependencies for"),
   },
   async (args) => {
     let result;
@@ -311,6 +327,8 @@ server.tool(
           type: args.type,
           description: args.description || "",
           position: args.position || 0,
+          startDate: args.startDate,
+          dueDate: args.dueDate,
         });
         break;
 
@@ -328,6 +346,8 @@ server.tool(
           cardUpdateOptions.description = args.description;
         if (args.position !== undefined)
           cardUpdateOptions.position = args.position;
+        if (args.startDate !== undefined)
+          cardUpdateOptions.startDate = args.startDate;
         if (args.dueDate !== undefined)
           cardUpdateOptions.dueDate = args.dueDate;
         if (args.isDueCompleted !== undefined)
@@ -377,12 +397,51 @@ server.tool(
         break;
 
       case "get_details":
-        if (!args.cardId)
-          throw new Error("cardId is required for get_details action");
+        if (!args.cardId && !args.id)
+          throw new Error("cardId or id is required for get_details action");
         result = await getCardDetails({
-          cardId: args.cardId,
+          cardId: (args.cardId || args.id)!,
         });
         break;
+
+      case "add_dependency": {
+        const targetCardId = args.id || args.cardId;
+        if (!targetCardId || !args.predecessorCardId) {
+          throw new Error(
+            "cardId (or id) and predecessorCardId are required for add_dependency action"
+          );
+        }
+        result = await cardDependencies.createCardDependency(
+          targetCardId,
+          args.predecessorCardId
+        );
+        break;
+      }
+
+      case "remove_dependency": {
+        const targetCardId = args.id || args.cardId;
+        if (!targetCardId || !args.predecessorCardId) {
+          throw new Error(
+            "cardId (or id) and predecessorCardId are required for remove_dependency action"
+          );
+        }
+        result = await cardDependencies.deleteCardDependency(
+          targetCardId,
+          args.predecessorCardId
+        );
+        break;
+      }
+
+      case "get_dependencies": {
+        const targetCardId = args.id || args.cardId;
+        if (!targetCardId) {
+          throw new Error(
+            "cardId (or id) is required for get_dependencies action"
+          );
+        }
+        result = await cardDependencies.getCardDependencies(targetCardId);
+        break;
+      }
 
       default:
         throw new Error(`Unknown action: ${args.action}`);
